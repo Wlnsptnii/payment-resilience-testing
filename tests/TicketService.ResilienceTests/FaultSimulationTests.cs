@@ -1,3 +1,4 @@
+using WireMock.ResponseBuilders;
 using System.Diagnostics;
 using System.Net;
 using TicketService.ResilienceTests.Fixtures;
