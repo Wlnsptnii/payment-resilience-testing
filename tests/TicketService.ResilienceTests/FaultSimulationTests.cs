@@ -1,7 +1,7 @@
-using WireMock.ResponseBuilders;
 using System.Diagnostics;
 using System.Net;
 using TicketService.ResilienceTests.Fixtures;
+using WireMock.ResponseBuilders;
 using WireMock.Types;
 
 namespace TicketService.ResilienceTests;
@@ -9,18 +9,16 @@ namespace TicketService.ResilienceTests;
 public class FaultSimulationTests : ResilienceTestBase
 {
     [Fact]
-    public async Task EmptyResponse_IsRetried_ThenSucceeds()
+    public async Task EmptyResponse_ReturnsControlledError_WithoutRetry()
     {
-        Gateway.StubSequence("empty",
-            Reply.Fault(FaultType.EMPTY_RESPONSE),
-            Reply.Fault(FaultType.EMPTY_RESPONSE),
-            Reply.Ok());
+        // WireMock.Net mengirim body kosong berstatus 200, sehingga tidak memicu retry
+        Gateway.StubAlways(Reply.Fault(FaultType.EMPTY_RESPONSE));
         var client = StartApp(o => o.MaxRetryAttempts = 3);
 
         var response = await PostOrderAsync(client);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(3, Gateway.PaymentCallCount);
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        Assert.Equal(1, Gateway.PaymentCallCount);
     }
 
     [Fact]

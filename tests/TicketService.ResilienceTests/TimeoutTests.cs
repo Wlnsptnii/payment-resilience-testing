@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using TicketService.ResilienceTests.Fixtures;
+using WireMock.RequestBuilders;
 
 namespace TicketService.ResilienceTests;
 
@@ -18,20 +19,49 @@ public class TimeoutTests : ResilienceTestBase
 
         Assert.Equal(HttpStatusCode.GatewayTimeout, response.StatusCode);
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(3), $"Seharusnya dibatalkan ~1 detik, nyatanya {sw.Elapsed}");
+
+        await WaitForPaymentCallsAsync(1);
         Assert.Equal(1, Gateway.PaymentCallCount);
     }
 
     [Fact]
     public async Task TimedOutAttempt_IsRetried_AndSecondAttemptSucceeds()
     {
-        Gateway.StubSequence("timeout-then-ok",
-            Reply.Ok().WithDelay(TimeSpan.FromSeconds(3)),
-            Reply.Ok());
+        var firstRequestArrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // Request pertama dibuat lambat, sekaligus memberi tanda saat diterima
+        Gateway.Server
+            .Given(Request.Create()
+                .WithPath(WireMockFixture.PaymentsPath)
+                .UsingPost()
+                .WithBody((string? _) =>
+                {
+                    firstRequestArrived.TrySetResult();
+                    return true;
+                }))
+            .RespondWith(Reply.Ok().WithDelay(TimeSpan.FromSeconds(3)));
+
         var client = StartApp(o => { o.AttemptTimeoutSeconds = 1; o.TotalTimeoutSeconds = 8; o.MaxRetryAttempts = 2; });
 
-        var response = await PostOrderAsync(client);
+        var responseTask = PostOrderAsync(client);
+
+        // Setelah request pertama masuk, request berikutnya dijawab cepat
+        await firstRequestArrived.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Gateway.Server.ResetMappings();
+        Gateway.StubAlways(Reply.Ok());
+
+        var response = await responseTask;
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        await WaitForPaymentCallsAsync(2);
         Assert.Equal(2, Gateway.PaymentCallCount);
+    }
+
+    // Request yang diperlambat bisa terlambat tercatat di WireMock, jadi ditunggu (maks. sekitar 7 detik)
+    private async Task WaitForPaymentCallsAsync(int expected)
+    {
+        for (var i = 0; i < 70 && Gateway.PaymentCallCount < expected; i++)
+            await Task.Delay(100);
     }
 }

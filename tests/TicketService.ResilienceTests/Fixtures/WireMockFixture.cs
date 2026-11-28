@@ -19,16 +19,24 @@ public sealed class WireMockFixture : IDisposable
     /// <summary>Respons berurutan (Scenario/State); respons terakhir berulang selamanya.</summary>
     public void StubSequence(string scenario, params IResponseBuilder[] steps)
     {
+        if (steps.Length == 1)
+        {
+            StubAlways(steps[0]);
+            return;
+        }
+
         for (var i = 0; i < steps.Length; i++)
         {
-            var current = i == 0 ? "Started" : $"step{i}";
-            var next = i < steps.Length - 1 ? $"step{i + 1}" : current;
+            var next = $"step{Math.Min(i + 1, steps.Length - 1)}";
 
-            Server.Given(Request.Create().WithPath(PaymentsPath).UsingPost())
+            var mapping = Server.Given(Request.Create().WithPath(PaymentsPath).UsingPost())
                 .InScenario(scenario)
-                .WhenStateIs(current)
-                .WillSetStateTo(next)
-                .RespondWith(steps[i]);
+                .WillSetStateTo(next);
+
+            // Stub pertama tidak memakai WhenStateIs: state awal masih kosong
+            if (i > 0) mapping = mapping.WhenStateIs($"step{i}");
+
+            mapping.RespondWith(steps[i]);
         }
     }
 
