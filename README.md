@@ -50,4 +50,7 @@ Filter lain: `RetryTests`, `CircuitBreakerTests`, `RecoveryTests`, `FaultSimulat
 - Port bentrok: WireMock memakai port acak, jadi seharusnya tidak terjadi.
 
 ## Anggota Kelompok
-(isi nama dan NIM)
+1. Azka Fauziyah Hanifah              (5053241020) 
+2. Hanifah Dwi Setyowati              (5053241022)
+3. Zahra Fidela Ramadhiani Tjahjono   (5053241036)
+4. Wulan Septiani                     (5053241036) 
