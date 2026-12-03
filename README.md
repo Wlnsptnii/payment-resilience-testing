@@ -3,15 +3,6 @@
 Tutorial pengujian **Non-functional / Quality Attribute Testing** (Reliability, Availability, Fault Tolerance, Recoverability) menggunakan
 **Microsoft.Extensions.Http.Resilience** dan **WireMock.Net** pada studi kasus pemesanan tiket konser online.
 
-Setelah mengikuti tutorial ini, Anda dapat:
-
-- membuktikan secara otomatis bahwa aplikasi **tidak menggantung** saat dependensi lambat (Timeout),
-- membuktikan kegagalan sementara **dicoba ulang** dengan batas yang jelas (Retry),
-- membuktikan aplikasi **berhenti membebani** layanan yang terus gagal (Circuit Breaker),
-- membuktikan aplikasi **pulih sendiri** saat layanan kembali normal (Recovery),
-- mensimulasikan gangguan jaringan nyata (Fault Simulation),
-- membuktikan retry **tidak menyebabkan pembayaran ganda** (Idempotency).
-
 ---
 
 ## 1. Pengenalan
@@ -33,7 +24,9 @@ Mock server HTTP yang dijalankan di dalam proses test. Pada tutorial ini WireMoc
 
 ### Pembagian peran
 
-> **Library resilience = yang diuji. WireMock.Net = pembuat gangguan. xUnit = pembuktian otomatis.**
+- Library resilience = yang diuji. 
+- WireMock.Net = pembuat gangguan. 
+- xUnit = pembuktian otomatis.
 
 ---
 
@@ -48,7 +41,7 @@ Mock server HTTP yang dijalankan di dalam proses test. Pada tutorial ini WireMoc
 └─────────────┘   200/502/503/504 └───────────────────────────────────────────┘   200/5xx/fault    └─────────────────────┘
 ```
 
-**Urutan pipeline resilience (luar ke dalam):**
+**Urutan pipeline resilience:**
 
 ```
 Total Timeout → Retry → Circuit Breaker → Attempt Timeout → HTTP call
@@ -80,17 +73,6 @@ dotnet --version
 git --version
 ```
 
----
-
-## 4. Instalasi
-
-```bash
-git clone https://github.com/Wlnsptnii/payment-resilience-testing.git
-cd payment-resilience-testing
-dotnet restore
-dotnet build
-```
-
 Package NuGet yang dipakai:
 
 | Proyek | Package | Versi |
@@ -100,15 +82,9 @@ Package NuGet yang dipakai:
 | `TicketService.ResilienceTests` | `Microsoft.AspNetCore.Mvc.Testing` | 8.0.8 |
 | `TicketService.ResilienceTests` | `xunit`, `xunit.runner.visualstudio`, `Microsoft.NET.Test.Sdk` | bawaan template |
 
-Cek cepat bahwa semuanya berjalan:
-
-```bash
-dotnet test
-```
-
 ---
 
-## 5. Struktur Folder
+## 4. Struktur Folder
 
 ```
 payment-resilience-testing/
@@ -137,25 +113,22 @@ payment-resilience-testing/
 │           ├── ResilienceExtensions.cs      # SATU-SATUNYA tempat pipeline dikonfigurasi
 │           └── CircuitStateTracker.cs       # Pencatat state circuit breaker
 │
-├── tests/
-│   └── TicketService.ResilienceTests/       # Pengujian non-functional
-│       ├── TicketService.ResilienceTests.csproj
-│       ├── AssemblyInfo.cs                  # Menonaktifkan paralelisasi test
-│       ├── Fixtures/
-│       │   ├── Reply.cs                     # Pabrik respons WireMock
-│       │   ├── WireMockFixture.cs           # Payment Gateway palsu + ledger
-│       │   ├── TestAppFactory.cs            # Menjalankan TicketService in-memory
-│       │   └── ResilienceTestBase.cs        # Isolasi per test + helper
-│       ├── TimeoutTests.cs
-│       ├── RetryTests.cs
-│       ├── CircuitBreakerTests.cs
-│       ├── RecoveryTests.cs
-│       ├── FaultSimulationTests.cs
-│       └── IdempotencyTests.cs
-│
-└── docs/
-    ├── slide.pdf                            # Slide presentasi
-    └── images/                              # Screenshot hasil test
+└── tests/
+    └── TicketService.ResilienceTests/       # Pengujian non-functional
+        ├── TicketService.ResilienceTests.csproj
+        ├── AssemblyInfo.cs                  # Menonaktifkan paralelisasi test
+        ├── Fixtures/
+        │   ├── Reply.cs                     # Pabrik respons WireMock
+        │   ├── WireMockFixture.cs           # Payment Gateway palsu + ledger
+        │   ├── TestAppFactory.cs            # Menjalankan TicketService in-memory
+        │   └── ResilienceTestBase.cs        # Isolasi per test + helper
+        ├── TimeoutTests.cs
+        ├── RetryTests.cs
+        ├── CircuitBreakerTests.cs
+        ├── RecoveryTests.cs
+        ├── FaultSimulationTests.cs
+        └── IdempotencyTests.cs
+ 
 ```
 
 **Prinsip desain agar mudah diuji:**
@@ -166,35 +139,18 @@ payment-resilience-testing/
 
 ---
 
-## 6. Tutorial Step by Step
+## 5. Tutorial 
 
-Bagian ini membangun proyek dari nol. Jika Anda sudah meng-clone repository, Anda dapat membacanya sebagai penjelasan kode.
-
-### Langkah 1 - Buat solution dan proyek
+### 1. Clone Project
 
 ```bash
-mkdir payment-resilience-testing
+git clone https://github.com/Wlnsptnii/payment-resilience-testing.git
 cd payment-resilience-testing
-
-dotnet new sln -n TicketResilience
-dotnet new web   -n TicketService                 -o src/TicketService
-dotnet new xunit -n TicketService.ResilienceTests -o tests/TicketService.ResilienceTests
-
-dotnet sln add src/TicketService tests/TicketService.ResilienceTests
-dotnet add tests/TicketService.ResilienceTests reference src/TicketService
+dotnet restore
+dotnet build
 ```
 
-Hapus `UnitTest1.cs` yang dibuat template. Pastikan kedua proyek menargetkan `net8.0`.
-
-### Langkah 2 - Pasang package
-
-```bash
-dotnet add src/TicketService package Microsoft.Extensions.Http.Resilience --version 8.10.0
-dotnet add tests/TicketService.ResilienceTests package WireMock.Net --version 1.6.7
-dotnet add tests/TicketService.ResilienceTests package Microsoft.AspNetCore.Mvc.Testing --version 8.0.8
-```
-
-### Langkah 3 - Buat model dan opsi
+### 2. Buat model dan opsi
 
 `src/TicketService/Models/` berisi empat record sederhana:
 
@@ -213,12 +169,12 @@ public sealed class PaymentGatewayOptions
     public const string SectionName = "PaymentGateway";
 
     public string BaseUrl { get; set; } = "http://localhost:9091";
-    public bool SendIdempotencyKey { get; set; } = true;   // false = mode naif untuk demo double charge
+    public bool SendIdempotencyKey { get; set; } = true; 
 
     public double TotalTimeoutSeconds { get; set; } = 10;
     public double AttemptTimeoutSeconds { get; set; } = 2;
 
-    public int MaxRetryAttempts { get; set; } = 3;          // 0 = retry dimatikan
+    public int MaxRetryAttempts { get; set; } = 3;
     public int RetryDelayMilliseconds { get; set; } = 200;
 
     public double FailureRatio { get; set; } = 0.5;
@@ -230,7 +186,7 @@ public sealed class PaymentGatewayOptions
 
 Nilai default yang sama ditaruh di `appsettings.json` pada section `PaymentGateway`.
 
-### Langkah 4 - Buat PaymentClient
+### 3. Buat PaymentClient
 
 `Clients/IPaymentClient.cs`:
 
@@ -256,7 +212,6 @@ public sealed class PaymentClient(HttpClient http, PaymentGatewayOptions options
             Content = JsonContent.Create(request)
         };
 
-        // Key dibuat SEKALI per order; semua retry memakai pesan (dan header) yang sama.
         if (options.SendIdempotencyKey)
             message.Headers.Add(IdempotencyHeader, idempotencyKey);
 
@@ -269,9 +224,7 @@ public sealed class PaymentClient(HttpClient http, PaymentGatewayOptions options
 }
 ```
 
-Perhatikan: kelas ini **tidak** berisi logika retry atau timeout.
-
-### Langkah 5 - Pasang pipeline resilience
+### 4. Pasang pipeline resilience
 
 `Resilience/CircuitStateTracker.cs` mencatat perpindahan state agar dapat di-assert dan tampil di console:
 
@@ -306,10 +259,8 @@ public static IServiceCollection AddPaymentGateway(this IServiceCollection servi
     services.AddHttpClient<IPaymentClient, PaymentClient>(c => c.BaseAddress = new Uri(o.BaseUrl))
         .AddResilienceHandler("payment-pipeline", builder =>
         {
-            // 1. Batas waktu keseluruhan (termasuk semua retry)
             builder.AddTimeout(TimeSpan.FromSeconds(o.TotalTimeoutSeconds));
 
-            // 2. Retry dengan exponential backoff + jitter
             if (o.MaxRetryAttempts > 0)
             {
                 builder.AddRetry(new HttpRetryStrategyOptions
@@ -321,7 +272,6 @@ public static IServiceCollection AddPaymentGateway(this IServiceCollection servi
                 });
             }
 
-            // 3. Circuit breaker
             builder.AddCircuitBreaker(new HttpCircuitBreakerStrategyOptions
             {
                 FailureRatio = o.FailureRatio,
@@ -333,7 +283,6 @@ public static IServiceCollection AddPaymentGateway(this IServiceCollection servi
                 OnClosed = _ => { tracker.Record("Closed"); return default; }
             });
 
-            // 4. Batas waktu per percobaan
             builder.AddTimeout(TimeSpan.FromSeconds(o.AttemptTimeoutSeconds));
         });
 
@@ -343,7 +292,7 @@ public static IServiceCollection AddPaymentGateway(this IServiceCollection servi
 
 > **Mengapa urutannya begini?** Timeout total di luar agar membatasi seluruh proses. Retry di luar circuit breaker agar setiap percobaan dihitung oleh breaker. Timeout per percobaan di dalam agar satu percobaan yang lambat tidak menghabiskan seluruh waktu.
 
-### Langkah 6 - Endpoint dan Program.cs
+### 5. Endpoint dan Program.cs
 
 `Endpoints/OrderEndpoints.cs`:
 
@@ -359,7 +308,6 @@ public static class OrderEndpoints
     private static async Task<IResult> CreateOrderAsync(
         OrderRequest order, HttpContext http, IPaymentClient payments, CancellationToken ct)
     {
-        // Pakai key dari klien bila ada; jika tidak, buat satu per order.
         var key = http.Request.Headers[PaymentClient.IdempotencyHeader].FirstOrDefault()
                   ?? Guid.NewGuid().ToString();
 
@@ -399,13 +347,12 @@ var app = builder.Build();
 app.MapOrderEndpoints();
 app.Run();
 
-// Diperlukan agar WebApplicationFactory<Program> bisa dipakai di proyek test.
 public partial class Program;
 ```
 
 Build untuk memastikan tidak ada error: `dotnet build`.
 
-### Langkah 7 - Siapkan infrastruktur test
+### 6. Siapkan infrastruktur test
 
 Semua berada di `tests/TicketService.ResilienceTests/`.
 
@@ -449,11 +396,9 @@ public sealed class WireMockFixture : IDisposable
     public WireMockServer Server { get; } = WireMockServer.Start();
     public string Url => Server.Url!;
 
-    /// Semua request menerima respons yang sama.
     public void StubAlways(IResponseBuilder response) =>
         Server.Given(Request.Create().WithPath(PaymentsPath).UsingPost()).RespondWith(response);
-
-    /// Respons berurutan (Scenario/State); respons terakhir berulang selamanya.
+.
     public void StubSequence(string scenario, params IResponseBuilder[] steps)
     {
         if (steps.Length == 1) { StubAlways(steps[0]); return; }
@@ -466,15 +411,12 @@ public sealed class WireMockFixture : IDisposable
                 .InScenario(scenario)
                 .WillSetStateTo(next);
 
-            // Stub pertama tidak memakai WhenStateIs: state awal scenario masih kosong
             if (i > 0) mapping = mapping.WhenStateIs($"step{i}");
 
             mapping.RespondWith(steps[i]);
         }
     }
 
-    /// Gateway MEMPROSES charge (dedup berdasarkan Idempotency-Key),
-    /// tetapi respons pertama "hilang" (503) sehingga klien me-retry.
     public void StubChargeThenLoseFirstResponse()
     {
         Server.Given(Request.Create().WithPath(PaymentsPath).UsingPost())
@@ -487,8 +429,8 @@ public sealed class WireMockFixture : IDisposable
                     if (req.Headers != null && req.Headers.TryGetValue("Idempotency-Key", out var v))
                         key = v.FirstOrDefault();
 
-                    if (key is null) _unkeyedCharges++;   // tanpa key: selalu charge baru
-                    else _chargedKeys.Add(key);           // dengan key: HashSet otomatis dedup
+                    if (key is null) _unkeyedCharges++;
+                    else _chargedKeys.Add(key); 
 
                     call = ++_calls;
                 }
@@ -509,7 +451,6 @@ public sealed class WireMockFixture : IDisposable
             }));
     }
 
-    /// Jumlah charge yang benar-benar diproses gateway (dicatat di ledger).
     public int ActualCharges
     {
         get { lock (_ledgerLock) return _chargedKeys.Count + _unkeyedCharges; }
@@ -520,8 +461,6 @@ public sealed class WireMockFixture : IDisposable
 
     public int PaymentCallCount => PaymentRequests.Count();
 
-    /// WireMock baru mencatat log SETELAH respons selesai (termasuk delay),
-    /// jadi untuk skenario delay tunggu dulu sampai jumlah request tercapai.
     public async Task<int> WaitForCallCountAsync(int expected, TimeSpan? timeout = null)
     {
         var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(6));
@@ -555,14 +494,13 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>
         _options = new PaymentGatewayOptions
         {
             BaseUrl = gatewayUrl,
-            RetryDelayMilliseconds = 50   // retry cepat agar test tidak lama
+            RetryDelayMilliseconds = 50 
         };
         configure?.Invoke(_options);
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        // UseSetting berlaku sebelum Program.cs membaca konfigurasi.
         foreach (var p in typeof(PaymentGatewayOptions).GetProperties())
         {
             var value = Convert.ToString(p.GetValue(_options), CultureInfo.InvariantCulture);
@@ -610,7 +548,7 @@ public abstract class ResilienceTestBase : IDisposable
 }
 ```
 
-### Langkah 8 - Skenario 1: Timeout
+### 7. Skenario 1: Timeout
 
 **Tujuan:** gateway yang lambat tidak boleh membuat aplikasi menunggu tanpa batas.
 
@@ -656,7 +594,7 @@ public class TimeoutTests : ResilienceTestBase
 dotnet test --filter "FullyQualifiedName~TimeoutTests"
 ```
 
-### Langkah 9 - Skenario 2: Retry
+### 8. Skenario 2: Retry
 
 **Tujuan:** kegagalan sementara dicoba ulang, dengan jumlah percobaan terbatas.
 
@@ -684,7 +622,7 @@ public class RetryTests : ResilienceTestBase
         var response = await PostOrderAsync(client);
 
         Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
-        Assert.Equal(4, Gateway.PaymentCallCount); // 1 percobaan awal + 3 retry
+        Assert.Equal(4, Gateway.PaymentCallCount);
     }
 
     [Fact]
@@ -696,7 +634,7 @@ public class RetryTests : ResilienceTestBase
         var response = await PostOrderAsync(client);
 
         Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
-        Assert.Equal(1, Gateway.PaymentCallCount); // 4xx bukan kegagalan sementara
+        Assert.Equal(1, Gateway.PaymentCallCount);
     }
 }
 ```
@@ -707,7 +645,7 @@ public class RetryTests : ResilienceTestBase
 dotnet test --filter "FullyQualifiedName~RetryTests"
 ```
 
-### Langkah 10 - Skenario 3: Circuit Breaker
+### 9. Skenario 3: Circuit Breaker
 
 **Tujuan:** berhenti memanggil gateway yang terus gagal agar tidak membebani sistem.
 
@@ -720,7 +658,7 @@ public class CircuitBreakerTests : ResilienceTestBase
         Gateway.StubAlways(Reply.Status(500));
         var client = StartApp(o =>
         {
-            o.MaxRetryAttempts = 0;        // isolasi circuit breaker dari retry
+            o.MaxRetryAttempts = 0;     
             o.MinimumThroughput = 4;
             o.FailureRatio = 0.5;
             o.BreakDurationSeconds = 30;
@@ -732,7 +670,7 @@ public class CircuitBreakerTests : ResilienceTestBase
         var rejected = await PostOrderAsync(client);
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, rejected.StatusCode);
-        Assert.Equal(4, Gateway.PaymentCallCount); // request ke-5 tidak menyentuh gateway
+        Assert.Equal(4, Gateway.PaymentCallCount);
         Assert.Equal(new[] { "Open" }, Circuit.Transitions);
     }
 }
@@ -744,7 +682,7 @@ public class CircuitBreakerTests : ResilienceTestBase
 dotnet test --filter "FullyQualifiedName~CircuitBreakerTests"
 ```
 
-### Langkah 11 - Skenario 4: Recovery
+### 10. Skenario 4: Recovery
 
 **Tujuan:** aplikasi pulih sendiri setelah gateway normal kembali.
 
@@ -766,13 +704,12 @@ public class RecoveryTests : ResilienceTestBase
         for (var i = 0; i < 4; i++) await PostOrderAsync(client);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await PostOrderAsync(client)).StatusCode);
 
-        // Gateway "diperbaiki", lalu tunggu melewati BreakDuration.
         Gateway.Server.Reset();
         Gateway.StubAlways(Reply.Ok());
         await Task.Delay(TimeSpan.FromSeconds(1.5));
 
-        var probe = await PostOrderAsync(client);   // request percobaan (half-open)
-        var next = await PostOrderAsync(client);    // circuit sudah closed
+        var probe = await PostOrderAsync(client);
+        var next = await PostOrderAsync(client);   
 
         Assert.Equal(HttpStatusCode.OK, probe.StatusCode);
         Assert.Equal(HttpStatusCode.OK, next.StatusCode);
@@ -787,7 +724,7 @@ public class RecoveryTests : ResilienceTestBase
 dotnet test --filter "FullyQualifiedName~RecoveryTests"
 ```
 
-### Langkah 12 - Skenario 5: Fault Simulation
+### 11. Skenario 5: Fault Simulation
 
 **Tujuan:** memastikan aplikasi tahan terhadap berbagai jenis gangguan, tanpa menggantung.
 
@@ -797,7 +734,6 @@ public class FaultSimulationTests : ResilienceTestBase
     [Fact]
     public async Task EmptyResponse_ReturnsControlledError_WithoutRetry()
     {
-        // WireMock.Net mengirim body kosong berstatus 200, sehingga tidak memicu retry
         Gateway.StubAlways(Reply.Fault(FaultType.EMPTY_RESPONSE));
         var client = StartApp(o => o.MaxRetryAttempts = 3);
 
@@ -846,7 +782,7 @@ public class FaultSimulationTests : ResilienceTestBase
 dotnet test --filter "FullyQualifiedName~FaultSimulationTests"
 ```
 
-### Langkah 13 - Skenario 6: Idempotency
+### 12. Skenario 6: Idempotency
 
 **Tujuan:** membuktikan retry tidak menyebabkan pembayaran ganda.
 
@@ -869,7 +805,7 @@ public class IdempotencyTests : ResilienceTestBase
         var keys = Gateway.ReceivedIdempotencyKeys;
         Assert.Equal(3, keys.Count);
         Assert.All(keys, k => Assert.False(string.IsNullOrEmpty(k)));
-        Assert.Single(keys.Distinct());     // key SAMA di semua percobaan
+        Assert.Single(keys.Distinct()); 
     }
 
     [Fact]
@@ -884,19 +820,19 @@ public class IdempotencyTests : ResilienceTestBase
     }
 
     [Fact]
-    public async Task WithoutKey_RetryCausesDoubleCharge()   // BEFORE
+    public async Task WithoutKey_RetryCausesDoubleCharge() 
     {
         Gateway.StubChargeThenLoseFirstResponse();
         var client = StartApp(o => o.SendIdempotencyKey = false);
 
         var response = await PostOrderAsync(client);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);   // dari sisi pengguna "sukses"
-        Assert.Equal(2, Gateway.ActualCharges);                 // tapi ditagih dua kali
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode); 
+        Assert.Equal(2, Gateway.ActualCharges);              
     }
 
     [Fact]
-    public async Task WithKey_RetryChargesOnlyOnce()          // AFTER
+    public async Task WithKey_RetryChargesOnlyOnce() 
     {
         Gateway.StubChargeThenLoseFirstResponse();
         var client = StartApp(o => o.SendIdempotencyKey = true);
@@ -904,7 +840,7 @@ public class IdempotencyTests : ResilienceTestBase
         var response = await PostOrderAsync(client);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(1, Gateway.ActualCharges);                 // retry aman
+        Assert.Equal(1, Gateway.ActualCharges);               
     }
 }
 ```
@@ -934,7 +870,7 @@ dotnet test --filter "FullyQualifiedName~RecoveryTests"
 dotnet test --filter "FullyQualifiedName~FaultSimulationTests"
 dotnet test --filter "FullyQualifiedName~IdempotencyTests"
 
-# Satu test saja (cocok untuk demo karena lognya pendek)
+# Satu test saja
 dotnet test --filter "FullyQualifiedName~TransientFailures_AreRetried_UntilSuccess"
 
 # Output ringkas
