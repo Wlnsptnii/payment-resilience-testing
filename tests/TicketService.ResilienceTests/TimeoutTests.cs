@@ -21,7 +21,7 @@ public class TimeoutTests : ResilienceTestBase
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(3), $"Seharusnya dibatalkan ~1 detik, nyatanya {sw.Elapsed}");
 
         await WaitForPaymentCallsAsync(1);
-        Assert.Equal(1, Gateway.PaymentCallCount);
+        Assert.Equal(1, await Gateway.WaitForCallCountAsync(1));
     }
 
     [Fact]
@@ -55,7 +55,7 @@ public class TimeoutTests : ResilienceTestBase
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         await WaitForPaymentCallsAsync(2);
-        Assert.Equal(2, Gateway.PaymentCallCount);
+        Assert.Equal(2, await Gateway.WaitForCallCountAsync(2));
     }
 
     // Request yang diperlambat bisa terlambat tercatat di WireMock, jadi ditunggu (maks. sekitar 7 detik)

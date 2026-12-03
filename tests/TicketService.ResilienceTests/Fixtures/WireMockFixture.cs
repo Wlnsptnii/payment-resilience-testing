@@ -1,6 +1,10 @@
+using WireMock;
+using WireMock.Logging;
 using WireMock.RequestBuilders;
 using WireMock.ResponseBuilders;
 using WireMock.Server;
+using WireMock.Types;
+using WireMock.Util;
 
 namespace TicketService.ResilienceTests.Fixtures;
 
@@ -8,6 +12,11 @@ namespace TicketService.ResilienceTests.Fixtures;
 public sealed class WireMockFixture : IDisposable
 {
     public const string PaymentsPath = "/payments";
+
+    private readonly object _ledgerLock = new();
+    private readonly HashSet<string> _chargedKeys = new();
+    private int _unkeyedCharges;
+    private int _calls;
 
     public WireMockServer Server { get; } = WireMockServer.Start();
     public string Url => Server.Url!;
@@ -40,10 +49,66 @@ public sealed class WireMockFixture : IDisposable
         }
     }
 
-    public IEnumerable<WireMock.Logging.ILogEntry> PaymentRequests =>
+    /// <summary>
+    /// Gateway memproses charge (dedup berdasarkan Idempotency-Key),
+    /// tetapi respons pertama "hilang" (503) sehingga klien me-retry.
+    /// </summary>
+    public void StubChargeThenLoseFirstResponse()
+    {
+        Server.Given(Request.Create().WithPath(PaymentsPath).UsingPost())
+            .RespondWith(Response.Create().WithCallback(req =>
+            {
+                int call;
+                lock (_ledgerLock)
+                {
+                    string? key = null;
+                    if (req.Headers != null && req.Headers.TryGetValue("Idempotency-Key", out var v))
+                        key = v.FirstOrDefault();
+
+                    if (key is null) _unkeyedCharges++;   // tanpa key: selalu charge baru
+                    else _chargedKeys.Add(key);           // dengan key: HashSet otomatis dedup
+
+                    call = ++_calls;
+                }
+
+                return new ResponseMessage
+                {
+                    StatusCode = call == 1 ? 503 : 200,
+                    Headers = new Dictionary<string, WireMockList<string>>
+                    {
+                        ["Content-Type"] = new WireMockList<string>("application/json")
+                    },
+                    BodyData = new BodyData
+                    {
+                        DetectedBodyType = BodyType.String,
+                        BodyAsString = "{\"status\":\"PAID\",\"transactionId\":\"TX-123\"}"
+                    }
+                };
+            }));
+    }
+
+    /// <summary>Jumlah charge yang benar-benar diproses gateway (dicatat di ledger).</summary>
+    public int ActualCharges
+    {
+        get { lock (_ledgerLock) return _chargedKeys.Count + _unkeyedCharges; }
+    }
+
+    public IEnumerable<ILogEntry> PaymentRequests =>
         Server.LogEntries.Where(e => e.RequestMessage.Path == PaymentsPath);
 
     public int PaymentCallCount => PaymentRequests.Count();
+
+    /// <summary>
+    /// WireMock baru mencatat log SETELAH respons selesai (termasuk delay),
+    /// jadi untuk skenario delay tunggu dulu sampai jumlah request tercapai.
+    /// </summary>
+    public async Task<int> WaitForCallCountAsync(int expected, TimeSpan? timeout = null)
+    {
+        var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(6));
+        while (PaymentCallCount < expected && DateTime.UtcNow < deadline)
+            await Task.Delay(50);
+        return PaymentCallCount;
+    }
 
     public IReadOnlyList<string?> ReceivedIdempotencyKeys =>
         PaymentRequests.Select(e =>
@@ -52,18 +117,5 @@ public sealed class WireMockFixture : IDisposable
                 ? v.FirstOrDefault()
                 : null).ToList();
 
-    /// <summary>
-    /// Model aturan gateway sungguhan: request dengan key yang sama hanya dihitung SATU kali charge,
-    /// request tanpa key selalu dihitung sebagai charge baru.
-    /// </summary>
-    public int ChargesIfGatewayDedupesByKey
-    {
-        get
-        {
-            var keys = ReceivedIdempotencyKeys;
-            return keys.Count(k => k is null) + keys.Where(k => k is not null).Distinct().Count();
-        }
-    }
-
-    public void Dispose() => Server.Stop();
+    public void Dispose() => Server.Dispose();
 }

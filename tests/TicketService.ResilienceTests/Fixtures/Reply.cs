@@ -1,5 +1,4 @@
 using WireMock.ResponseBuilders;
-using WireMock.Types;
 
 namespace TicketService.ResilienceTests.Fixtures;
 

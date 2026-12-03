@@ -38,24 +38,24 @@ public class IdempotencyTests : ResilienceTestBase
     [Fact]
     public async Task WithoutKey_RetryCausesDoubleCharge()   // BEFORE
     {
-        Gateway.StubSequence("naive", Reply.Status(503), Reply.Ok());
+        Gateway.StubChargeThenLoseFirstResponse();
         var client = StartApp(o => o.SendIdempotencyKey = false);
 
-        await PostOrderAsync(client);
+        var response = await PostOrderAsync(client);
 
-        Assert.Equal(2, Gateway.PaymentCallCount);
-        Assert.Equal(2, Gateway.ChargesIfGatewayDedupesByKey);   // pelanggan ditagih dua kali
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);     // dari sisi pengguna "sukses"
+        Assert.Equal(2, Gateway.ActualCharges);                   // tapi ditagih dua kali
     }
 
     [Fact]
     public async Task WithKey_RetryChargesOnlyOnce()          // AFTER
     {
-        Gateway.StubSequence("safe", Reply.Status(503), Reply.Ok());
+        Gateway.StubChargeThenLoseFirstResponse();
         var client = StartApp(o => o.SendIdempotencyKey = true);
 
-        await PostOrderAsync(client);
+        var response = await PostOrderAsync(client);
 
-        Assert.Equal(2, Gateway.PaymentCallCount);
-        Assert.Equal(1, Gateway.ChargesIfGatewayDedupesByKey);   // satu charge saja
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(1, Gateway.ActualCharges);                   // retry aman
     }
 }

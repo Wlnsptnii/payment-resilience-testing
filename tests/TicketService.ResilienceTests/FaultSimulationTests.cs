@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Net;
 using TicketService.ResilienceTests.Fixtures;
 using WireMock.ResponseBuilders;
-using WireMock.Types;
 
 namespace TicketService.ResilienceTests;
 
@@ -44,5 +43,16 @@ public class FaultSimulationTests : ResilienceTestBase
         var response = await PostOrderAsync(client);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GatewayDown_ConnectionRefused_IsRetried_ThenReturns502()
+    {
+        var client = StartApp(o => o.MaxRetryAttempts = 2);
+        Gateway.Server.Stop();   // gateway mati total
+
+        var response = await PostOrderAsync(client);
+
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
     }
 }

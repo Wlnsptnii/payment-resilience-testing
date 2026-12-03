@@ -21,15 +21,17 @@ public abstract class ResilienceTestBase : IDisposable
         return _app.CreateClient();
     }
 
-    protected static Task<HttpResponseMessage> PostOrderAsync(HttpClient client, string? idempotencyKey = null)
+    protected static async Task<HttpResponseMessage> PostOrderAsync(HttpClient client, string? idempotencyKey = null)
     {
-        var request = new HttpRequestMessage(HttpMethod.Post, "/orders")
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/orders")
         {
             Content = JsonContent.Create(new OrderRequest("CONCERT-001", 2, 1_500_000m))
         };
+
         if (idempotencyKey is not null)
             request.Headers.Add("Idempotency-Key", idempotencyKey);
-        return client.SendAsync(request);
+
+        return await client.SendAsync(request);
     }
 
     public void Dispose()
